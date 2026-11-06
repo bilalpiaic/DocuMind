@@ -1,21 +1,60 @@
 # DocuMind
 
-AI-powered document and screenshot assistant (SaaS). Planned features:
+**An AI-powered document and screenshot assistant.** Next.js frontend, FastAPI backend.
 
-- **Document Assistant** – upload documents, ask questions, get summaries with page citations.
-- **Screenshot Assistant** – upload screenshots, OCR, visual understanding, follow-up questions.
+> **Status: Milestone 1, project foundation.** The Document Assistant and Screenshot Assistant are **placeholders**. There is **no AI, no file upload, no authentication, and no database yet**.
 
-**Status: Milestone 1 – foundation only.** A Next.js dashboard talks to a FastAPI backend and shows live connection status via `GET /health`. The assistants are placeholder UIs: there are no uploads, no AI, and no model calls yet. AI inference will eventually run on a *remote* Ollama server; this laptop never hosts models (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+![DocuMind dashboard (desktop)](docs/images/dashboard-desktop.png)
 
-## Stack
+## Overview
+
+DocuMind is being built as an assistant that answers questions about your documents and screenshots. This repository currently contains only the foundation: a responsive Next.js dashboard and a FastAPI backend that talk to each other over HTTP. The dashboard calls `GET /health` and shows whether the backend is connected, checking, or disconnected.
+
+Everything else on the dashboard (the assistants, the upload buttons, Settings) is a disabled "coming soon" placeholder. Nothing in this milestone calls an AI model.
+
+<details>
+<summary>Mobile layout</summary>
+
+<img src="docs/images/dashboard-mobile.png" alt="DocuMind dashboard (mobile)" width="300">
+
+</details>
+
+## Features
+
+**Working now (Milestone 1)**
+
+- Responsive dashboard shell with sidebar navigation
+- Live backend status badge and system status card: connected, checking, or disconnected, with a 5 s timeout, 30 s polling, and a manual retry button
+- FastAPI `GET /health` liveness endpoint, with CORS limited to configured origins
+- Windows PowerShell scripts for setup, running both apps, and running all checks
+
+**Planned (not implemented)**
+
+- **Document Assistant**: upload documents, ask questions, get summaries with page citations
+- **Screenshot Assistant**: upload screenshots, OCR, visual understanding, follow-up questions
+- **Remote Ollama inference**: AI models run on a remote Ollama server that only the backend contacts; developer machines never host models
+
+## Tech stack
 
 | Layer    | Technology |
 | -------- | ---------- |
-| Frontend | Next.js (App Router), TypeScript, Tailwind CSS |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | Backend  | Python, FastAPI, Uvicorn, Pydantic / pydantic-settings |
-| Tests    | Pytest (backend), ESLint + production build (frontend) |
+| Tests    | Pytest (backend); ESLint and a production build (frontend) |
+| Tooling  | PowerShell scripts in `scripts/` |
 
-The frontend and backend run independently; they only communicate over HTTP.
+## Architecture
+
+The two apps are independent and communicate only over HTTP.
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>Next.js UI (apps/web)<br/>http://localhost:3000"] -- "GET /health (fetch, CORS)" --> API["FastAPI (apps/api)<br/>http://127.0.0.1:8000"]
+    API -- "200 OK: status ok" --> Browser
+    API -. "planned: server-side HTTP" .-> Ollama[("Remote Ollama<br/>not implemented")]
+```
+
+The dotted arrow is a design goal, not code: only FastAPI will ever talk to Ollama, and the browser will never see the Ollama URL. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the current design and the planned Ollama integration rules.
 
 ## Folder structure
 
@@ -41,9 +80,12 @@ DocuMind/
 │   ├── start-api.ps1         # start FastAPI (no venv activation needed)
 │   ├── start-web.ps1         # start Next.js dev server
 │   └── check.ps1             # pytest + lint + build
-├── docs/ARCHITECTURE.md
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── images/               # README screenshots
 ├── .gitattributes            # LF for source, CRLF for .ps1
 ├── .gitignore
+├── START-HERE.md             # step-by-step guide for non-developers (Windows)
 └── README.md
 ```
 
@@ -51,9 +93,11 @@ DocuMind/
 
 | Tool | Required version | Notes |
 | ---- | ---------------- | ----- |
-| Node.js | **20.9 or newer** (20 LTS and 22 LTS tested) | Next.js 16 does not run on Node 18. Get the LTS from <https://nodejs.org>. |
+| Node.js | **20.9 or newer** (20 LTS and 22 LTS) | Next.js 16 does not run on Node 18. Get the LTS from <https://nodejs.org>. |
 | Python | **3.10 - 3.14** (3.12 / 3.13 recommended) | python.org installer: tick "Add python.exe to PATH" and keep the "py launcher". |
 | Git | any recent version | Optional for running the app. |
+
+New to this? [START-HERE.md](START-HERE.md) walks through the Windows setup step by step.
 
 ## Quick start (Windows PowerShell)
 
@@ -79,19 +123,30 @@ powershell -ExecutionPolicy Bypass -File scripts\start-web.ps1
 
 **4. Open** <http://localhost:3000>. The top-right badge should say **Backend connected**.
 
-Optional: run all checks (pytest, lint, production build) with `powershell -ExecutionPolicy Bypass -File scripts\check.ps1`.
-
 `-ExecutionPolicy Bypass` applies to that one command only and changes nothing on your machine. The scripts call `.venv\Scripts\python.exe` directly, so you never need to activate the virtual environment. If you downloaded the project as a zip and see "not digitally signed", either keep using the commands above or run `Get-ChildItem -Recurse scripts | Unblock-File` once.
 
-Script options: `start-api.ps1 -Port 8001 -NoReload`, `start-web.ps1 -Port 3001`.
+Script options: `start-api.ps1 -Port 8001 -NoReload` (also `-BindHost`), `start-web.ps1 -Port 3001` (also `-BindHost`). Stop either server with Ctrl+C. Next time you only need steps 2 and 3. If something goes wrong, see [Troubleshooting](#troubleshooting).
 
-| Service  | URL |
-| -------- | --- |
-| Frontend | http://localhost:3000 |
-| Backend health | http://127.0.0.1:8000/health |
-| API docs (Swagger) | http://127.0.0.1:8000/docs |
+## Quick start (macOS / Linux)
 
-The dashboard shows **Backend connected** when `/health` answers, and **Backend disconnected** (with a retry button) when the API is stopped, unreachable, or times out (5 s). It also re-checks every 30 s.
+The `scripts/*.ps1` helpers are written for Windows PowerShell (they also run under PowerShell 7). Without PowerShell, run the same steps by hand. On Debian/Ubuntu you may first need `sudo apt install python3-venv`.
+
+```bash
+# Backend (terminal 1)
+cd apps/api
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env                      # optional; defaults work locally
+.venv/bin/python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+# Frontend (terminal 2)
+cd apps/web
+npm install
+cp .env.example .env.local                # optional; defaults work locally
+npm run dev -- -H 127.0.0.1
+```
+
+Then open <http://localhost:3000>.
 
 ## Manual setup (Windows PowerShell, without the scripts)
 
@@ -113,16 +168,56 @@ npm run dev -- -H 127.0.0.1
 
 Using `.\.venv\Scripts\python.exe -m ...` avoids activation. If you prefer activation, run `.\.venv\Scripts\Activate.ps1` (see Troubleshooting if it is blocked), then `pytest` and `uvicorn ...` work without the prefix.
 
+## URLs
+
+| Service | URL |
+| ------- | --- |
+| Frontend | <http://localhost:3000> |
+| Backend health | <http://127.0.0.1:8000/health> |
+| API docs (Swagger) | <http://127.0.0.1:8000/docs> |
+
+`/health` returns `{"status":"ok","service":"documind-api"}`. The dashboard shows **Backend connected** when it answers, and **Backend disconnected** (with a retry button) when the API is stopped, unreachable, or times out (5 s). It re-checks every 30 s.
+
+## Environment variables
+
+Only `.env.example` files are committed; real `.env` files are git-ignored. Both apps run with the defaults, so copying the files is optional.
+
+| File | Variable | Default | Purpose |
+| ---- | -------- | ------- | ------- |
+| `apps/api/.env` | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated browser origins allowed to call the API |
+| `apps/web/.env.local` | `NEXT_PUBLIC_API_BASE_URL` | `http://127.0.0.1:8000` | Where the browser finds the FastAPI backend |
+
+`NEXT_PUBLIC_*` values are embedded at build/dev-server start, so restart `npm run dev` after changing them. Never put secrets in `NEXT_PUBLIC_*` variables.
+
 ## Tests and checks
 
-```powershell
-# Backend (from apps\api)
-.\.venv\Scripts\python.exe -m pytest
+**All at once (Windows PowerShell, after setup):**
 
-# Frontend (from apps\web)
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+```
+
+**Individually:**
+
+```bash
+# Backend (from apps/api; on Windows use .\.venv\Scripts\python.exe)
+.venv/bin/python -m pytest
+
+# Frontend (from apps/web)
 npm run lint
 npm run build
 ```
+
+Other frontend scripts: `npm run dev` (development server) and `npm start` (serve a production build after `npm run build`).
+
+## Project status and roadmap
+
+| Milestone | Scope | Status |
+| --------- | ----- | ------ |
+| **1. Foundation** | Next.js dashboard, FastAPI `/health`, live connection status, setup/start/check scripts, architecture doc | **Done** |
+| Later milestones | Not yet scoped or scheduled. Candidates, in no fixed order: file upload and storage, document parsing and retrieval with page citations, screenshot OCR and vision, remote Ollama integration, authentication, a database | Planned |
+
+Explicitly out of scope for Milestone 1: auth, accounts, database, file uploads, document parsing, embeddings/RAG, Ollama integration, OCR, vision models, billing, deployment.
 
 ## Troubleshooting
 
@@ -161,22 +256,3 @@ Upgrade pip (`.\.venv\Scripts\python.exe -m pip install --upgrade pip`), check p
 
 **`.env` changes are ignored**
 Save the file as UTF-8 (a BOM is accepted) with the name exactly `.env` (not `.env.txt`; enable "File name extensions" in Explorer). Avoid creating it with `echo ... > .env` in Windows PowerShell 5.1, which writes UTF-16; use `Copy-Item .env.example .env` and edit it in an editor.
-
-## Environment variables
-
-Only `.env.example` files are committed; real `.env` files are git-ignored.
-
-| File | Variable | Default | Purpose |
-| ---- | -------- | ------- | ------- |
-| `apps/api/.env` | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated browser origins allowed to call the API |
-| `apps/web/.env.local` | `NEXT_PUBLIC_API_BASE_URL` | `http://127.0.0.1:8000` | Where the browser finds the FastAPI backend |
-
-`NEXT_PUBLIC_*` values are embedded at build/dev-server start, so restart `npm run dev` after changing them. Never put secrets in `NEXT_PUBLIC_*` variables.
-
-## macOS / Linux
-
-Same steps with POSIX commands: `python3 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, `.venv/bin/python -m uvicorn app.main:app --reload`, `cp .env.example .env`. (The `scripts/*.ps1` helpers also run under PowerShell 7 on Linux/macOS.)
-
-## Out of scope for Milestone 1
-
-Auth, accounts, database, file uploads, document parsing, embeddings/RAG, Ollama integration, OCR, vision models, billing, deployment.
