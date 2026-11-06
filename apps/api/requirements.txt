@@ -1,0 +1,6 @@
+fastapi>=0.115,<1.0
+uvicorn>=0.30,<1.0
+pydantic-settings>=2.4,<3.0
+# Test dependencies (Starlette TestClient needs httpx2; no deprecation warning)
+pytest>=8.0,<10.0
+httpx2>=2.0,<3.0
